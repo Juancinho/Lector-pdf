@@ -20,10 +20,10 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.fragment.app.FragmentActivity
-import androidx.preference.PreferenceManager
 import com.gitlab.mudlej.MjPdfReader.study.annotation.HighlightStyle
-import com.gitlab.mudlej.MjPdfReader.study.annotation.HighlightStyleStore
+import com.gitlab.mudlej.MjPdfReader.study.ui.HighlightPaletteController
 import com.gitlab.mudlej.MjPdfReader.study.ui.HighlightStyleDialog
+import com.gitlab.mudlej.MjPdfReader.study.ui.StudySwatches
 import androidx.constraintlayout.widget.ConstraintLayout
 import com.github.barteksc.pdfviewer.PDFView
 import com.gitlab.mudlej.MjPdfReader.R
@@ -41,8 +41,6 @@ import com.gitlab.mudlej.MjPdfReader.core.ui.confirmDialog
 import com.gitlab.mudlej.MjPdfReader.core.ui.copyToClipboard
 import com.gitlab.mudlej.MjPdfReader.core.ui.openDocumentLink
 import com.gitlab.mudlej.MjPdfReader.ui.reader.share.showShareQuoteDialog
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import java.util.UUID
@@ -55,7 +53,7 @@ class InlineAnnotationActionController(
     private val canEditDocument: () -> Boolean,
     private val updateSaveUiPosition: () -> Unit,
     private val isDetectExistingHighlightsEnabled: () -> Boolean,
-    private val getHighlightColors: () -> List<Int>,
+    private val palette: HighlightPaletteController,
     private val getDocumentName: () -> String,
     private val getTranslationSettings: () -> TranslationSettings,
     private val onDefineWord: (String, () -> Unit) -> Boolean,
@@ -64,18 +62,20 @@ class InlineAnnotationActionController(
 ) {
     private var activeHighlightAnnotation: PDFView.HighlightAnnotation? = null
 
-    /** Called after the current highlight style changes (swatch or style editor). */
-    var onHighlightStyleChanged: (() -> Unit)? = null
     private val whitespaceRegex = Regex("\\s+")
-
-    private val styleStore by lazy { HighlightStyleStore(PreferenceManager.getDefaultSharedPreferences(activity)) }
 
     fun configure(onSaveClicked: () -> Unit) {
         (activity as? FragmentActivity)?.let { host ->
             host.supportFragmentManager.setFragmentResultListener(HighlightStyleDialog.RESULT, host) { _, result ->
-                applyHighlightColor(result.getInt("argb"))
-                rebuildHighlightSwatches()
+                val style = HighlightStyle.fromArgb(result.getInt("argb"), result.getString("meaning").orEmpty())
+                if (result.containsKey(HighlightStyleDialog.ARG_SLOT)) {
+                    // Editing the palette never highlights the current selection by itself.
+                    palette.replace(result.getInt(HighlightStyleDialog.ARG_SLOT), style)
+                } else {
+                    applyHighlightStyle(style)
+                }
             }
+            palette.addListener(::rebuildHighlightSwatches)
         }
         binding.textSelectionCopyButton.setOnClickListener {
             if (copySelectedText()) {
@@ -109,32 +109,24 @@ class InlineAnnotationActionController(
         val density = container.resources.displayMetrics.density
         swatchIds.forEach { id -> container.findViewById<View>(id)?.let(container::removeView) }
         swatchIds.clear()
-        val current = styleStore.current
-        val colors = (listOf(current.argb) + getHighlightColors().map {
-            HighlightStyle(it and 0xFFFFFF, current.opacityPercent).argb
-        }).distinct().take(Preferences.highlightColorsCount)
-        colors.forEach { color ->
-            val swatchButton = FrameLayout(container.context).apply {
+        palette.swatches().forEach { swatch ->
+            val swatchButton = StudySwatches.create(
+                container.context,
+                StudySwatches.onPaper(swatch.style),
+                swatch.selected,
+                48, 48, 34,
+                palette.describe(swatch),
+            ).apply {
                 id = View.generateViewId()
                 layoutParams = ConstraintLayout.LayoutParams((48 * density).toInt(), (48 * density).toInt())
-                val backgroundValue = TypedValue()
-                context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, backgroundValue, true)
-                setBackgroundResource(backgroundValue.resourceId)
-                isClickable = true
-                isFocusable = true
-                contentDescription = context.getString(R.string.study_swatch_description,
-                    HighlightStyle.fromArgb(color).hex, HighlightStyle.fromArgb(color).opacityPercent)
-                setOnClickListener { applyHighlightColor(color) }
+                setOnClickListener { applyHighlightStyle(swatch.style) }
+                swatch.slot?.let { slot ->
+                    setOnLongClickListener {
+                        palette.showReplaceMenu(this, slot)
+                        true
+                    }
+                }
             }
-            val swatchCard = MaterialCardView(container.context).apply {
-                layoutParams = FrameLayout.LayoutParams((36 * density).toInt(), (36 * density).toInt(), Gravity.CENTER)
-                radius = 18 * density
-                cardElevation = 0f
-                setCardBackgroundColor(color or 0xFF000000.toInt())
-                strokeColor = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOutline)
-                strokeWidth = density.toInt().coerceAtLeast(1)
-            }
-            swatchButton.addView(swatchCard)
             container.addView(swatchButton)
             swatchIds.add(swatchButton.id)
         }
@@ -151,11 +143,7 @@ class InlineAnnotationActionController(
             setBackgroundResource(selectable.resourceId)
             isFocusable = true
             setOnClickListener {
-                if (canEditDocument()) (activity as? FragmentActivity)?.let { host ->
-                    if (host.supportFragmentManager.findFragmentByTag(HighlightStyleDialog.RESULT) == null) {
-                        HighlightStyleDialog.newInstance().show(host.supportFragmentManager, HighlightStyleDialog.RESULT)
-                    }
-                }
+                if (canEditDocument()) palette.openEditor()
             }
         }
         container.addView(custom)
@@ -286,16 +274,16 @@ class InlineAnnotationActionController(
         }
     }
 
-    private fun applyHighlightColor(color: Int) {
+    private fun applyHighlightStyle(style: HighlightStyle) {
         if (!canEditDocument()) return
-        val previous = styleStore.current
-        styleStore.use(HighlightStyle.fromArgb(color, previous.meaning.takeIf { previous.argb == color }.orEmpty()))
-        onHighlightStyleChanged?.invoke()
         val annotation = activeHighlightAnnotation
+        val hadSelection = binding.pdfView.hasTextSelection()
+        // Notifies the swatch rows (this card and the pen toolbar) of the new current style.
+        palette.use(style)
         if (annotation != null) {
-            updateActiveHighlightAnnotationColor(annotation, color)
-        } else if (binding.pdfView.hasTextSelection()) {
-            addInlineHighlight(color)
+            updateActiveHighlightAnnotationColor(annotation, style.argb)
+        } else if (hadSelection) {
+            addInlineHighlight(style.argb)
         }
         // Without a selection (style picked from the pen toolbar) only the style changes.
     }

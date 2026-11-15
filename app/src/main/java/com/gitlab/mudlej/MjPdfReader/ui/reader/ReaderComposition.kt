@@ -62,11 +62,10 @@ import com.gitlab.mudlej.MjPdfReader.ui.reader.controls.PdfThemeController
 import com.gitlab.mudlej.MjPdfReader.ui.reader.controls.ZoomSwipeLockController
 import com.gitlab.mudlej.MjPdfReader.ui.reader.controls.readingdirection.ReadingDirectionController
 import com.gitlab.mudlej.MjPdfReader.ui.reader.controls.readingdirection.ReadingDirectionResolver
-import com.gitlab.mudlej.MjPdfReader.study.annotation.HighlightStyle
 import com.gitlab.mudlej.MjPdfReader.study.annotation.HighlightStyleStore
 import com.gitlab.mudlej.MjPdfReader.study.pen.PenSettingsStore
 import com.gitlab.mudlej.MjPdfReader.study.pen.StudyPenController
-import com.gitlab.mudlej.MjPdfReader.study.ui.HighlightStyleDialog
+import com.gitlab.mudlej.MjPdfReader.study.ui.HighlightPaletteController
 import com.gitlab.mudlej.MjPdfReader.study.ui.StudyPenToolbar
 import com.gitlab.mudlej.MjPdfReader.core.io.pdfDateNow
 import com.gitlab.mudlej.MjPdfReader.ui.reader.input.EdgeTapPager
@@ -290,6 +289,9 @@ class ReaderComposition(
         activity,
         scope,
     ) { pref.getDictionaryDefineWords() }
+    private val highlightStyleStore =
+        HighlightStyleStore(androidx.preference.PreferenceManager.getDefaultSharedPreferences(activity))
+    val highlightPalette = HighlightPaletteController(activity, highlightStyleStore) { pref.getHighlightColors() }
     val inlineAnnotationActionController: InlineAnnotationActionController = InlineAnnotationActionController(
         activity,
         binding,
@@ -298,7 +300,7 @@ class ReaderComposition(
         ::canEditDocument,
         ui::updateDirtyUiPosition,
         { pref.getDetectExistingHighlights() },
-        { pref.getHighlightColors() },
+        highlightPalette,
         { doc.getTitle() },
         {
             TranslationSettings(
@@ -311,9 +313,6 @@ class ReaderComposition(
         dictionaryDefinitionController::defineWord,
         ::openSettings,
     ) { fullScreenOptionsManager.showAllTemporarilyOrHide() }
-    private val highlightStyleStore by lazy {
-        HighlightStyleStore(androidx.preference.PreferenceManager.getDefaultSharedPreferences(activity))
-    }
     private val penSettingsStore by lazy {
         PenSettingsStore(androidx.preference.PreferenceManager.getDefaultSharedPreferences(activity))
     }
@@ -337,20 +336,7 @@ class ReaderComposition(
         StudyPenToolbar(
             binding.studyToolbar,
             studyPenController,
-            { pref.getHighlightColors() },
-            { highlightStyleStore.current },
-            { color ->
-                val previous = highlightStyleStore.current
-                highlightStyleStore.use(
-                    HighlightStyle.fromArgb(color, previous.meaning.takeIf { previous.argb == color }.orEmpty())
-                )
-                inlineAnnotationActionController.rebuildHighlightSwatches()
-            },
-            {
-                if (activity.supportFragmentManager.findFragmentByTag(HighlightStyleDialog.RESULT) == null) {
-                    HighlightStyleDialog.newInstance().show(activity.supportFragmentManager, HighlightStyleDialog.RESULT)
-                }
-            },
+            highlightPalette,
             penSettingsStore::save,
         ) { visible ->
             if (visible) {
@@ -359,6 +345,7 @@ class ReaderComposition(
             ui.updateDirtyUiPosition()
         }.also { toolbar ->
             toolbar.attachBackdrop(binding.pdfView) { binding.pdfView.isPenGestureActive }
+            highlightPalette.addListener { toolbar.onHighlightStyleChanged() }
         }
     }
     val annotationSaveController: AnnotationSaveController = AnnotationSaveController(
@@ -557,7 +544,6 @@ class ReaderComposition(
 
     init {
         inlineAnnotationActionController.configure { annotationSaveController.saveHighlights() }
-        inlineAnnotationActionController.onHighlightStyleChanged = { studyPenToolbar.onHighlightStyleChanged() }
         studyPenController.attach(penSettingsStore.load())
         pref.ensureStudyPenInFullScreenOverlayOnce()
         vm.onSaveComplete = { outcome ->
@@ -745,7 +731,7 @@ class ReaderComposition(
         } else {
             binding.secondBarScrollView.visibility = View.GONE
         }
-        inlineAnnotationActionController.rebuildHighlightSwatches()
+        highlightPalette.refresh()
     }
 
     fun refreshActions() {

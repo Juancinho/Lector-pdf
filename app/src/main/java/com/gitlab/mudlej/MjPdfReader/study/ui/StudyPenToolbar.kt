@@ -15,7 +15,6 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
@@ -35,7 +34,6 @@ import com.github.barteksc.pdfviewer.PenTool
 import com.gitlab.mudlej.MjPdfReader.R
 import com.gitlab.mudlej.MjPdfReader.databinding.StudyPenOptionsBinding
 import com.gitlab.mudlej.MjPdfReader.databinding.StudyPenToolbarBinding
-import com.gitlab.mudlej.MjPdfReader.study.annotation.HighlightStyle
 import com.gitlab.mudlej.MjPdfReader.study.pen.PenSettings
 import com.gitlab.mudlej.MjPdfReader.study.pen.StudyPenController
 import com.google.android.material.chip.Chip
@@ -57,10 +55,7 @@ import kotlin.math.abs
 class StudyPenToolbar(
     private val binding: StudyPenToolbarBinding,
     private val controller: StudyPenController,
-    private val highlightColors: () -> List<Int>,
-    private val currentHighlight: () -> HighlightStyle,
-    private val useHighlightColor: (Int) -> Unit,
-    private val openHighlightEditor: () -> Unit,
+    private val palette: HighlightPaletteController,
     private val saveSettings: (PenSettings) -> Unit,
     private val onChromeChanged: (Boolean) -> Unit,
 ) {
@@ -82,7 +77,8 @@ class StudyPenToolbar(
             R.drawable.tool_eraser_body, R.drawable.tool_eraser_accent),
     )
     private val iconButtons = listOf(
-        binding.studyToolRead, binding.studyUndoButton, binding.studyRedoButton, binding.studyCollapseButton,
+        binding.studyToolRead, binding.studyOptionsButton, binding.studyUndoButton, binding.studyRedoButton,
+        binding.studyCollapseButton,
     )
     private val dividers = listOf(binding.studyDivider1, binding.studyDivider2, binding.studyDivider3, binding.studyDivider4)
 
@@ -91,6 +87,18 @@ class StudyPenToolbar(
     private var popover: PopupWindow? = null
     private var appliedVertical: Boolean? = null
     private var lastGripTapMs = 0L
+    private var inlineCapacity = -1
+    private var capacityCheckPosted = false
+    private val baseLengthPx = HashMap<Boolean, Int>()
+
+    /** One colour of the active tool: what to draw and what tapping or holding it does. */
+    private class ColorChoice(
+        val display: Int,
+        val selected: Boolean,
+        val description: String,
+        val pick: () -> Unit,
+        val longPress: ((View) -> Unit)? = null,
+    )
 
     val isShowing: Boolean get() = root.isVisible
 
@@ -100,10 +108,9 @@ class StudyPenToolbar(
             cell.cell.setOnClickListener { onToolClicked(tool) }
         }
         iconButtons.forEach { TooltipCompat.setTooltipText(it, it.contentDescription) }
-        TooltipCompat.setTooltipText(binding.studyColorButton, binding.studyColorButton.contentDescription)
         TooltipCompat.setTooltipText(binding.studyDoneButton, binding.studyDoneButton.contentDescription)
         binding.studyToolRead.setOnClickListener { onToolClicked(PenTool.NONE) }
-        binding.studyColorButton.setOnClickListener { toggleOptions() }
+        binding.studyOptionsButton.setOnClickListener { toggleOptions() }
         binding.studyUndoButton.setOnClickListener { controller.undo() }
         binding.studyRedoButton.setOnClickListener { controller.redo() }
         binding.studyCollapseButton.setOnClickListener { setCollapsed(true) }
@@ -112,7 +119,18 @@ class StudyPenToolbar(
         installDrag(binding.studyToolbarBubble, onTap = { setCollapsed(false) })
         binding.studyToolbarBubble.setOnClickListener { setCollapsed(false) }
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyPosition() }
-        (root.parent as? View)?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyPosition() }
+        (root.parent as? View)?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            applyPosition()
+            // Rotation or split screen changes how many inline colours fit. The check
+            // measures and may rebuild views, so it must run after this layout pass.
+            if (isShowing && !capacityCheckPosted) {
+                capacityCheckPosted = true
+                root.post {
+                    capacityCheckPosted = false
+                    if (isShowing && computeInlineCapacity() != inlineCapacity) rebuildInlineColors()
+                }
+            }
+        }
         controller.setStateListener { refresh() }
         // Clip children to the capsule/circle so instruments vanish into the bar's rim.
         binding.studyToolbarPill.outlineProvider = object : ViewOutlineProvider() {
@@ -256,10 +274,7 @@ class StudyPenToolbar(
             binding.studyToolRead,
             if (active == PenTool.NONE) context.getString(R.string.study_selected) else null,
         )
-        val color = toolColor(active)
-        val showColor = active == PenTool.PEN || active == PenTool.MARKER || active == PenTool.HIGHLIGHTER
-        binding.studyColorDot.background = colorWell(if (showColor) color else neutralWell())
-        binding.studyColorButton.alpha = if (showColor) 1f else 0.55f
+        rebuildInlineColors()
         setEnabled(binding.studyUndoButton, controller.canUndo)
         setEnabled(binding.studyRedoButton, controller.canRedo)
         val bubbleTool = if (active == PenTool.NONE || active == PenTool.SELECT) controller.settings.lastWritingTool else active
@@ -270,7 +285,7 @@ class StudyPenToolbar(
         binding.studyToolbarBubble.foreground = android.graphics.drawable.InsetDrawable(
             GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setStroke(ring, displayAccent(toolColor(bubbleTool)))
+                setStroke(ring, displayAccent(toolDisplayColor(bubbleTool)))
             },
             inset,
         )
@@ -279,16 +294,136 @@ class StudyPenToolbar(
     private fun toolArt(tool: PenTool, cell: ToolCell): Drawable {
         val body = AppCompatResources.getDrawable(context, cell.body)!!.mutate()
         val accent = AppCompatResources.getDrawable(context, cell.accent)!!.mutate()
-        DrawableCompat.setTint(accent, displayAccent(toolColor(tool)))
+        DrawableCompat.setTint(accent, displayAccent(toolDisplayColor(tool)))
         return LayerDrawable(arrayOf(body, accent))
     }
 
     private fun toolColor(tool: PenTool): Int = when (tool) {
         PenTool.PEN -> controller.settings.penColor
         PenTool.MARKER -> controller.settings.markerColor
-        PenTool.HIGHLIGHTER -> currentHighlight().argb
+        PenTool.HIGHLIGHTER -> palette.current.argb
         PenTool.ERASER -> ContextCompat.getColor(context, R.color.study_eraser_rubber)
         else -> neutralWell()
+    }
+
+    /** Highlights are shown as they look on paper, so pastel styles read as pastel. */
+    private fun toolDisplayColor(tool: PenTool): Int =
+        if (tool == PenTool.HIGHLIGHTER) StudySwatches.onPaper(palette.current) else toolColor(tool)
+
+    private fun colorChoices(tool: PenTool): List<ColorChoice> {
+        val settings = controller.settings
+        fun hex(color: Int) = String.format(Locale.ROOT, "#%06X", color and 0xFFFFFF)
+        fun inkChoice(color: Int, current: Int, toolName: Int, apply: (Int) -> PenSettings): ColorChoice {
+            val selected = (color and 0xFFFFFF) == (current and 0xFFFFFF)
+            return ColorChoice(
+                display = opaque(color),
+                selected = selected,
+                description = context.getString(R.string.study_pen_color_description, context.getString(toolName), hex(color)) +
+                    if (selected) ", " + context.getString(R.string.study_selected) else "",
+                pick = {
+                    persist(apply(color))
+                    options?.takeIf { popover?.isShowing == true }?.let { bindOptions(it) }
+                },
+            )
+        }
+        return when (tool) {
+            PenTool.PEN -> PenSettings.PEN_COLORS.map { color ->
+                inkChoice(color, settings.penColor, R.string.study_options_pen) { controller.settings.copy(penColor = it) }
+            }
+            PenTool.MARKER -> PenSettings.MARKER_COLORS.map { color ->
+                inkChoice(color, settings.markerColor, R.string.study_options_marker) { controller.settings.copy(markerColor = it) }
+            }
+            PenTool.HIGHLIGHTER -> palette.swatches().map { swatch ->
+                ColorChoice(
+                    display = StudySwatches.onPaper(swatch.style),
+                    selected = swatch.selected,
+                    description = palette.describe(swatch),
+                    pick = { palette.use(swatch.style) },
+                    longPress = swatch.slot?.let { slot -> { anchor: View -> palette.showReplaceMenu(anchor, slot) } },
+                )
+            }
+            else -> emptyList()
+        }
+    }
+
+    private fun bindChoice(view: View, choice: ColorChoice) {
+        view.setOnClickListener {
+            // Tapping the colour already in use opens its options (width, opacity, buttons).
+            if (choice.selected) toggleOptions() else choice.pick()
+        }
+        choice.longPress?.let { action ->
+            view.setOnLongClickListener {
+                dismissOptions()
+                action(view)
+                true
+            }
+        }
+    }
+
+    // ---- Colours in the bar ----------------------------------------------------
+
+    /**
+     * Length of the bar without inline colours, measured once per orientation.
+     * Never call this during a layout pass: it measures the capsule on its own.
+     */
+    private fun baseLength(vertical: Boolean): Int = baseLengthPx.getOrPut(vertical) {
+        val pill = binding.studyToolbarPill
+        val container = binding.studyInlineColors
+        val unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        pill.measure(unspecified, unspecified)
+        val inline = when {
+            !container.isVisible -> 0
+            vertical -> container.measuredHeight
+            else -> container.measuredWidth
+        }
+        val length = if (vertical) pill.measuredHeight + root.paddingTop + root.paddingBottom
+        else pill.measuredWidth + root.paddingLeft + root.paddingRight
+        pill.requestLayout()
+        length - inline
+    }
+
+    private fun computeInlineCapacity(): Int {
+        val parent = root.parent as? View ?: return Int.MAX_VALUE
+        val vertical = appliedVertical == true
+        val available = if (vertical) parent.height else parent.width
+        if (available <= 0) return Int.MAX_VALUE
+        val cell = ((if (vertical) INLINE_ROW_DP else INLINE_CELL_DP) * density).toInt()
+        return InlineSwatchLayout.capacity(available - baseLength(vertical), cell, if (vertical) 2 else 1)
+    }
+
+    /**
+     * Shows the active tool's colours right in the bar, as many as fit: one line in a
+     * horizontal bar, two side by side in a vertical one. One tap switches colour.
+     */
+    private fun rebuildInlineColors() {
+        val container = binding.studyInlineColors
+        val vertical = appliedVertical == true
+        val choices = colorChoices(controller.tool)
+        inlineCapacity = computeInlineCapacity()
+        val visible = InlineSwatchLayout.visibleIndexes(choices.size, choices.indexOfFirst { it.selected }, inlineCapacity)
+        container.removeAllViews()
+        container.isVisible = visible.isNotEmpty()
+        container.orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        if (visible.isEmpty()) return
+        fun cell(index: Int): View {
+            val choice = choices[index]
+            val view = if (vertical) {
+                StudySwatches.create(context, choice.display, choice.selected, 30, INLINE_ROW_DP, 22, choice.description)
+            } else {
+                StudySwatches.create(context, choice.display, choice.selected, INLINE_CELL_DP, 48, 24, choice.description)
+            }
+            bindChoice(view, choice)
+            return view
+        }
+        if (vertical) {
+            visible.chunked(2).forEach { pair ->
+                val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+                pair.forEach { row.addView(cell(it)) }
+                container.addView(row)
+            }
+        } else {
+            visible.forEach { container.addView(cell(it)) }
+        }
     }
 
     /**
@@ -305,12 +440,6 @@ class StudyPenToolbar(
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     private fun neutralWell(): Int = ContextCompat.getColor(context, R.color.study_glass_divider)
-
-    private fun colorWell(color: Int): Drawable {
-        val drawable = AppCompatResources.getDrawable(context, R.drawable.bg_study_color_dot)!!.mutate() as LayerDrawable
-        (drawable.findDrawableByLayerId(R.id.swatch_fill) as? GradientDrawable)?.setColor(opaque(color))
-        return drawable
-    }
 
     /** In a vertical bar the tips point towards the page: right on the left side, left on the right side. */
     private fun tipsPointRight(): Boolean = appliedVertical == true && controller.settings.toolbarX < 0.5f
@@ -378,7 +507,6 @@ class StudyPenToolbar(
         size(binding.studyGrip, 26, 64)
         binding.studyGrip.rotation = if (vertical) 90f else 0f
         iconButtons.forEach { size(it, 44, 48) }
-        size(binding.studyColorButton, 44, 48)
         tools.values.forEach { cell -> size(cell.cell, 46, 64) }
         val pad = (6 * density).toInt()
         if (vertical) {
@@ -396,6 +524,7 @@ class StudyPenToolbar(
             divider.layoutParams = params
         }
         tools.values.forEach { raise(it.art, it.cell.isSelected, animate = false) }
+        rebuildInlineColors()
     }
 
     private fun setCollapsed(collapsed: Boolean) {
@@ -574,7 +703,7 @@ class StudyPenToolbar(
         ViewCompat.setAccessibilityHeading(options.studyOptionsTitle, true)
         options.studyMoreColorsButton.setOnClickListener {
             dismissOptions()
-            openHighlightEditor()
+            palette.openEditor()
         }
         options.studyWidthSlider.addOnChangeListener { _, value, fromUser ->
             if (!fromUser) return@addOnChangeListener
@@ -660,14 +789,20 @@ class StudyPenToolbar(
                 else -> R.string.study_hint_read
             }
         )
-        val colors = when (tool) {
-            PenTool.PEN -> PenSettings.PEN_COLORS
-            PenTool.MARKER -> PenSettings.MARKER_COLORS
-            PenTool.HIGHLIGHTER -> highlightPalette()
-            else -> emptyList()
+        val choices = colorChoices(tool)
+        options.studyColorGroup.isVisible = choices.isNotEmpty()
+        options.studyColorRow.removeAllViews()
+        choices.forEach { choice ->
+            val view = StudySwatches.create(context, choice.display, choice.selected, 40, 48, 26, choice.description)
+            view.setOnClickListener { if (!choice.selected) choice.pick() }
+            choice.longPress?.let { action ->
+                view.setOnLongClickListener {
+                    action(view)
+                    true
+                }
+            }
+            options.studyColorRow.addView(view)
         }
-        options.studyColorGroup.isVisible = colors.isNotEmpty()
-        buildSwatches(options, colors, toolColor(tool))
 
         val ink = tool == PenTool.PEN || tool == PenTool.MARKER
         options.studyWidthGroup.isVisible = ink
@@ -683,7 +818,7 @@ class StudyPenToolbar(
         }
         options.studyStrokePreview.isVisible = ink || tool == PenTool.HIGHLIGHTER
         if (tool == PenTool.HIGHLIGHTER) {
-            options.studyStrokePreview.show(StrokePreviewView.Mode.HIGHLIGHT, currentHighlight().argb, 0f)
+            options.studyStrokePreview.show(StrokePreviewView.Mode.HIGHLIGHT, palette.current.argb, 0f)
         }
         options.studyMoreColorsButton.isVisible = tool == PenTool.HIGHLIGHTER
         checkChip(options.studyPrimaryChips, settings.primaryButton)
@@ -702,65 +837,6 @@ class StudyPenToolbar(
 
     private fun snap(value: Float, from: Float, step: Float): Float = from + Math.round((value - from) / step) * step
 
-    private fun highlightPalette(): List<Int> {
-        val current = currentHighlight()
-        return (listOf(current.argb) + highlightColors().map {
-            HighlightStyle(it and 0xFFFFFF, current.opacityPercent).argb
-        }).distinct().take(8)
-    }
-
-    private fun buildSwatches(options: StudyPenOptionsBinding, colors: List<Int>, selected: Int) {
-        val row = options.studyColorRow
-        row.removeAllViews()
-        val toolName = options.studyOptionsTitle.text
-        colors.forEach { color ->
-            val isSelected = (color and 0xFFFFFF) == (selected and 0xFFFFFF)
-            val target = FrameLayout(context).apply {
-                layoutParams = ViewGroup.LayoutParams((40 * density).toInt(), (48 * density).toInt())
-                setBackgroundResource(R.drawable.bg_glass_tool_cell)
-                isFocusable = true
-                val hex = String.format(Locale.ROOT, "#%06X", color and 0xFFFFFF)
-                contentDescription = context.getString(R.string.study_pen_color_description, toolName, hex) +
-                    if (isSelected) ", " + context.getString(R.string.study_selected) else ""
-                setOnClickListener { onColorPicked(color) }
-            }
-            val ring = View(context).apply {
-                val size = (34 * density).toInt()
-                layoutParams = FrameLayout.LayoutParams(size, size, Gravity.CENTER)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.TRANSPARENT)
-                    if (isSelected) setStroke((2 * density).toInt(), ContextCompat.getColor(context, R.color.study_ink))
-                }
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-            val dot = View(context).apply {
-                val size = (26 * density).toInt()
-                layoutParams = FrameLayout.LayoutParams(size, size, Gravity.CENTER)
-                background = colorWell(color)
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-            target.addView(ring)
-            target.addView(dot)
-            row.addView(target)
-        }
-    }
-
-    private fun onColorPicked(color: Int) {
-        val settings = controller.settings
-        when (controller.tool) {
-            PenTool.PEN -> persist(settings.copy(penColor = color))
-            PenTool.MARKER -> persist(settings.copy(markerColor = color))
-            PenTool.HIGHLIGHTER -> {
-                useHighlightColor(color)
-                controller.refreshHighlightColor()
-            }
-            else -> Unit
-        }
-        options?.let { bindOptions(it) }
-        refresh()
-    }
-
     companion object {
         private const val ANIMATION_MS = 180L
         private const val RAISE_MS = 200L
@@ -769,6 +845,8 @@ class StudyPenToolbar(
         private const val RESTING_DP = 14f
         private const val RAISED_DP = 2.5f
         private const val SNAP_DP = 28f
+        private const val INLINE_CELL_DP = 34
+        private const val INLINE_ROW_DP = 34
 
         private fun opaque(color: Int) = color or 0xFF000000.toInt()
     }

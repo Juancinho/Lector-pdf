@@ -43,7 +43,10 @@ class HighlightStyleDialog : DialogFragment() {
         val context = builder.context
         val store = HighlightStyleStore(PreferenceManager.getDefaultSharedPreferences(context))
         val draft = savedInstanceState ?: arguments
-        var style = draft?.getInt("argb")?.let { HighlightStyle.fromArgb(it, draft.getString("meaning").orEmpty()) }
+        // When set, the chosen style replaces this quick-palette slot instead of highlighting.
+        val slot = arguments?.takeIf { it.containsKey(ARG_SLOT) }?.getInt(ARG_SLOT)
+        var style = draft?.takeIf { it.containsKey("argb") }
+            ?.let { HighlightStyle.fromArgb(it.getInt("argb"), it.getString("meaning").orEmpty()) }
             ?: store.current
         var syncing = false
         fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
@@ -203,9 +206,12 @@ class HighlightStyleDialog : DialogFragment() {
         swatches(R.string.study_favorites, store.favorites)
         swatches(R.string.study_recent, store.recent)
         val scroll = ScrollView(context).apply { addView(body); isFillViewport = false }
-        val result = builder.setTitle(R.string.study_highlight_title).setView(scroll)
+        val result = builder
+            .setTitle(if (slot == null) R.string.study_highlight_title else R.string.study_replace_color)
+            .setView(scroll)
             .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.study_use_highlight, null).create()
+            .setPositiveButton(if (slot == null) R.string.study_use_highlight else R.string.study_replace_color, null)
+            .create()
         result.setOnShowListener {
             refresh()
             result.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
@@ -213,7 +219,9 @@ class HighlightStyleDialog : DialogFragment() {
                     val chosen = style.copy(meaning = meaning.text.toString().trim())
                     store.use(chosen)
                     store.setFavorite(chosen, favorite.isChecked)
-                    parentFragmentManager.setFragmentResult(RESULT, bundleOf("argb" to chosen.argb, "meaning" to chosen.meaning))
+                    val bundle = bundleOf("argb" to chosen.argb, "meaning" to chosen.meaning)
+                    slot?.let { bundle.putInt(ARG_SLOT, it) }
+                    parentFragmentManager.setFragmentResult(RESULT, bundle)
                     dismiss()
                 }
             }
@@ -245,8 +253,14 @@ class HighlightStyleDialog : DialogFragment() {
 
     companion object {
         const val RESULT = "study.highlight.style"
-        fun newInstance(argb: Int? = null) = HighlightStyleDialog().apply {
-            if (argb != null) arguments = bundleOf("argb" to argb)
+        const val ARG_SLOT = "slot"
+        fun newInstance(argb: Int? = null, slot: Int? = null) = HighlightStyleDialog().apply {
+            if (argb != null || slot != null) {
+                arguments = Bundle().apply {
+                    argb?.let { putInt("argb", it) }
+                    slot?.let { putInt(ARG_SLOT, it) }
+                }
+            }
         }
     }
 }

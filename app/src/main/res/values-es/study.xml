@@ -18,7 +18,6 @@
     <string name="study_preview">Las ideas que merece la pena guardar.</string>
     <string name="study_use_highlight">Usar resaltado</string>
     <string name="study_swatch_description">Resaltar %1$s · %2$d%%</string>
-    <string name="study_tool_color">Color y opciones de la herramienta</string>
     <string name="study_move_toolbar">Mover la barra. Toca dos veces para cambiar entre horizontal y vertical</string>
     <string name="study_collapse_toolbar">Plegar la barra</string>
     <string name="study_expand_toolbar">Desplegar la barra del lápiz</string>
@@ -39,6 +38,14 @@
     <string name="study_hint_eraser">Toca trazos o subrayados para quitarlos. Deshacer los recupera.</string>
     <string name="study_hint_read">El lápiz desplaza como un dedo. Mantén un botón del lápiz para usar su acción.</string>
     <string name="study_highlight_sample">Ideas que merece la pena guardar</string>
+    <string name="study_replace_color">Reemplazar color</string>
+    <string name="study_replace_color_hint">Elige uno de tus colores o crea uno nuevo para este hueco.</string>
+    <string name="study_replace_candidates">Favoritos y recientes</string>
+    <string name="study_custom_color_ellipsis">Color personalizado…</string>
+    <string name="study_reset_palette">Restablecer paleta</string>
+    <string name="study_swatch_long_press">Mantén pulsado para reemplazar</string>
+    <string name="study_tool_options">Opciones de la herramienta</string>
+    <string name="study_extra_color">Color actual, fuera de la paleta</string>
     <string name="study_pen_open">Escribir y subrayar</string>
     <string name="study_pen_toolbar">Herramientas del lápiz</string>
     <string name="study_tool_read">Leer y desplazar</string>

@@ -91,22 +91,19 @@
             android:id="@+id/studyDivider2"
             style="@style/StudyToolDivider" />
 
-        <FrameLayout
-            android:id="@+id/studyColorButton"
-            android:layout_width="44dp"
-            android:layout_height="48dp"
-            android:background="@drawable/bg_glass_tool"
-            android:contentDescription="@string/study_tool_color"
-            android:focusable="true">
+        <!-- Colours of the active tool, one tap each; built by StudyPenToolbar. -->
+        <LinearLayout
+            android:id="@+id/studyInlineColors"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal" />
 
-            <View
-                android:id="@+id/studyColorDot"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:layout_gravity="center"
-                android:background="@drawable/bg_study_color_dot"
-                android:importantForAccessibility="no" />
-        </FrameLayout>
+        <ImageButton
+            android:id="@+id/studyOptionsButton"
+            style="@style/StudyIconButton"
+            android:contentDescription="@string/study_tool_options"
+            android:src="@drawable/ic_glass_sliders" />
 
         <View
             android:id="@+id/studyDivider3"

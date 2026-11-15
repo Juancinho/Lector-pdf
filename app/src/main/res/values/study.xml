@@ -40,7 +40,6 @@
     <style name="StudyPanelShape" parent="ShapeAppearance.Material3.Corner.Medium">
         <item name="cornerSize">20dp</item>
     </style>
-    <string name="study_tool_color">Tool color and options</string>
     <string name="study_move_toolbar">Move toolbar. Double-tap to switch between horizontal and vertical</string>
     <string name="study_collapse_toolbar">Collapse toolbar</string>
     <string name="study_expand_toolbar">Expand pen toolbar</string>
@@ -61,6 +60,14 @@
     <string name="study_hint_eraser">Touch strokes or highlights to remove them. Undo brings them back.</string>
     <string name="study_hint_read">The pen scrolls like a finger. Hold a pen button to use its action.</string>
     <string name="study_highlight_sample">Ideas worth keeping</string>
+    <string name="study_replace_color">Replace color</string>
+    <string name="study_replace_color_hint">Pick one of your colors or create a new one for this slot.</string>
+    <string name="study_replace_candidates">Favorites and recent</string>
+    <string name="study_custom_color_ellipsis">Custom color…</string>
+    <string name="study_reset_palette">Reset palette</string>
+    <string name="study_swatch_long_press">Long press to replace</string>
+    <string name="study_tool_options">Tool options</string>
+    <string name="study_extra_color">Current color, not in the palette</string>
     <string name="study_pen_open">Write and highlight</string>
     <string name="study_pen_toolbar">Pen tools</string>
     <string name="study_tool_read">Read and scroll</string>

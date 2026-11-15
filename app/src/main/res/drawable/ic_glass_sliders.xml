@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later. MJ Study tool artwork. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:tint="?attr/colorOnSurface"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M4.5,8 H11 M16,8 H19.5 M4.5,16 H8 M13,16 H19.5"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.8" />
+    <path
+        android:pathData="M13.5,5.5 A2.5,2.5 0 1 0 13.5,10.5 A2.5,2.5 0 1 0 13.5,5.5 Z M10.5,13.5 A2.5,2.5 0 1 0 10.5,18.5 A2.5,2.5 0 1 0 10.5,13.5 Z"
+        android:strokeColor="#FF000000"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.8" />
+</vector>
