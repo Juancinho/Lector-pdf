@@ -2,6 +2,11 @@
 
 Native, open-source academic PDF reading and annotation for Android. Forked from [MJ PDF by Mudlej](https://gitlab.com/mudlej_android/mj_pdf_reader), licensed under GPLv3-or-later; upstream history and third-party notices are preserved.
 
+## Development delivery · 0.3.1-study: your colours, one tap
+
+- The quick highlight colours are yours: favorites lead the palette, and a long press on any swatch replaces it with a favorite, a recent colour or a new custom one.
+- The active tool's colours sit in the pen toolbar itself; one tap switches colour.
+
 ## Development delivery · 0.3.0-study: tablet polish
 
 - Drawn instruments (pen, marker, highlighter, eraser) that take the live colour and rise when selected; new line icons.

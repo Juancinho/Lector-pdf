@@ -1,3 +1,32 @@
+# Delivery 0.3.1-study · 15 November 2026
+
+Status: **development APK, physical acceptance pending**. Highlight palette and toolbar colours on top of 0.3.0.
+
+## Implemented
+
+- Editable quick highlight palette shared by the selection card and the pen toolbar. Favorites lead it automatically (keeping their own opacity and meaning); stock colours fill the remaining slots; more than six favorites widen it up to eight.
+- Long-press any palette swatch → "Replace color": one tap on a favorite or recent colour, or "Custom color…" (the editor then replaces that slot). "Reset palette" returns to favorites-first. Replacing a slot never highlights the current selection by itself.
+- Colours in the bar: the active tool's colours (highlight palette, pen or marker colours) sit in the toolbar itself, one tap each; one line in a horizontal bar, two columns in a vertical one, as many as fit (the selected colour always stays visible). Tapping the colour in use, or the new options button, opens the options panel.
+- Swatches show highlights as they look on paper (RGB at its opacity), so pastel styles read as pastel; the current style is ringed in the selection card too.
+
+## Verified in this environment
+
+| Check | Result |
+| --- | --- |
+| app JVM tests | 836 passed; 39 skipped (new `HighlightPaletteTest`, `InlineSwatchLayoutTest`) |
+| AndroidPdfViewer / PdfiumAndroid JVM tests | 319 passed; 16 skipped / 31 passed; 2 skipped |
+| Lint | 0 errors; no new warnings in changed code |
+| Debug / device-test APKs | Assembled |
+| Interaction (local Robolectric harness, not committed) | Collapse button → bubble and tap on bubble → bar; one tap on an inline swatch changes the current style; long-press opens the replace menu; slot replacement updates the bar. Screenshots of horizontal, vertical, portrait-width and dark bars inspected. |
+
+A layout bug found by that harness was fixed before delivery: the "how many colours fit" check ran inside a layout pass and left the swatches unplaced; it now runs after the pass.
+
+## Not verified / limitations
+
+- Not run on the Xiaomi Pad 7. Long-press with the pen versus finger, and the popup position near screen edges, need a look on the device.
+- Pen and marker colours are still fixed lists; only the highlight palette is editable.
+- The collapse control already existed in 0.3.0 (the inward-arrows button before the green check); it was re-tested here, not changed.
+
 # Delivery 0.3.0-study · 11 November 2026
 
 Status: **development APK, physical acceptance pending**. Tablet polish on top of 0.2.0.

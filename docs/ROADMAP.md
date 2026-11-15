@@ -27,6 +27,8 @@ This is a sequence of functional deliveries, not a list of completed promises.
 - [x] Floating liquid-glass pen toolbar (one tool group, options panel on demand, read/write modes, Done/back closes). Entry from the top bar pen icon, the actions menu and configurable shortcuts.
 - [x] Glass tokens (light/dark) applied to the toolbar, selection card, crop status card and actions menu (real backdrop blur on Android 12+ when the system enables cross-window blur).
 - [x] 0.3.0: movable, vertical and collapsible toolbar; drawn instruments; options popover; "Write" in the full-screen side menu; real backdrop blur under the toolbar (Android 12+); glass dialogs/sheets (blur behind on 12+), popups, snackbars, side menu and home cards.
+- [x] 0.3.1: editable quick highlight palette (favorites first, long-press to replace a slot) and tool colours directly in the toolbar.
+- [ ] Editable pen and marker colours.
 - [ ] Responsive page/annotation side panels; glass for settings screens and the remaining secondary activities.
 - [ ] Visual acceptance on Xiaomi Pad 7: portrait/landscape, split screen, 200% font, TalkBack, dark mode.
 

@@ -61,6 +61,9 @@ Xiaomi Pad 7 checklist for this slice:
 10. Pen buttons: set each button to erase / select / highlight / nothing and verify while reading and writing. "Select" must end in the normal selection card.
 11. Glass: on Android 12+ with blur enabled the toolbar shows a soft blur of the page (scroll/zoom under it; no lag while writing); dialogs and sheets blur the screen behind. Turn on battery saver (cross-window blur off): dialogs stay legible. Check light/dark, home cards, popup menus, snackbars and the full-screen side menu, which must list "Write and highlight" right after Exit.
 
+12. 0.3.1 palette: with favorites saved, the selection card and the bar show them first. Long-press a swatch (finger and pen) → pick a favorite/recent (one tap) and "Custom color…" (editor replaces that slot, does not highlight the selection). "Reset palette" restores favorites-first. Check the palette survives restart and backup/restore.
+13. 0.3.1 colours in the bar: one tap changes highlight, pen and marker colour; tapping the active colour opens options; rotate the tablet and switch to vertical (two columns); the selected colour is always visible.
+
 ## Future pen validation gate
 
 Before phase 3 is accepted: stylus-only writing vs finger pan/pinch, palm contacts during active stroke and immediately afterward, pointer cancellation, historical samples, pressure range and zero-pressure edge cases, pen buttons/eraser, handwriting at different zooms, all rotations, undo/redo, save/reopen and independent reader compatibility. Measure latency and memory on large/scanned PDFs. None of these capabilities may be inferred from successful highlight tests.
